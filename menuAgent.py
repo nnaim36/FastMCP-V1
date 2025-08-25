@@ -86,16 +86,24 @@ def scrape_pdf_menu(url: str, budget: int) -> list:
         print(f"[ERROR] PDF scrape failed: {e}")
         return []
 
-def scrape_square_menu(url: str, budget: int, location_name: str ) -> list:
+def scrape_square_menu(url: str, budget: int, location_name: str | None = None) -> list:
     try:
         items = []
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()
             page.goto(url, timeout=20000)
-            page.wait_for_selector(f"text={location_name}", timeout=8000)
-            page.click(f"text={location_name}")
-            page.wait_for_load_state("networkidle")
+
+            # click location ONLY if caller provided one
+            if location_name:
+                try:
+                    page.wait_for_selector(f"text={location_name}", timeout=8000)
+                    page.click(f"text={location_name}")
+                    page.wait_for_load_state("networkidle")
+                except Exception:
+                    # If the location text doesn’t appear, continue without clicking
+                    pass
+
             content = page.content()
             browser.close()
         soup = BeautifulSoup(content, "html.parser")
@@ -113,7 +121,7 @@ def scrape_square_menu(url: str, budget: int, location_name: str ) -> list:
 
 # === MCP Tool ===
 @mcp.tool
-def scrape_menu(homepages: list, budget: int,location_name: str ) -> dict:
+def scrape_menu(homepages: list, budget: int, location_name: str | None = None) -> dict:
     all_items = []
     for homepage in homepages:
         print(f"[INFO] Searching: {homepage}")
@@ -125,7 +133,8 @@ def scrape_menu(homepages: list, budget: int,location_name: str ) -> dict:
             if link.endswith(".pdf"):
                 best_items = scrape_pdf_menu(link, budget)
             elif any(p in link for p in ["square.site", "toasttab", "grubhub"]):
-                best_items = scrape_square_menu(link, budget)
+                # ✅ always pass location_name (may be None)
+                best_items = scrape_square_menu(link, budget, location_name)
             else:
                 best_items = scrape_html_menu(link, budget)
             if best_items:
